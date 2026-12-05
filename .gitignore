@@ -21,7 +21,6 @@ dist/
 kl-share/
 wheels/
 dev/
-docs/
 
 # ---------- 构建产物 ----------
 KL准星.exe

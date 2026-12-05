@@ -1,0 +1,5 @@
+# KL Crosshair GPU - runtime dependencies (nothing else is needed)
+#   Windows: works on Python 3.9-3.14, wheels are provided for all of them.
+#   Linux  : needs a compositing window manager and an X11/XWayland session.
+moderngl>=5.10,<6
+glfw>=2.6,<3

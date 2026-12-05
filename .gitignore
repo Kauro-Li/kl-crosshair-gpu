@@ -1,0 +1,49 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# ---------- 运行时生成 / 本地状态 ----------
+crosshair_config.json
+crosshair_config.gpu-backup.json
+crosshair_config.json.broken
+install.log
+*.log
+instance.pid
+
+# ---------- 体积大的本地目录（不进仓库） ----------
+backup/
+dist/
+kl-share/
+wheels/
+dev/
+docs/
+
+# ---------- 构建产物 ----------
+KL准星.exe
+*.exe
+*.msi
+
+# ---------- 字体图集：由本机系统字体烘焙生成，不再分发 ----------
+#     克隆后运行：python tools/bake_font_atlas.py
+assets/font_atlas.bin
+assets/font_atlas.json
+assets/font_atlas_preview.png
+
+# ---------- 原始抽取数据（导出过程的中间产物） ----------
+assets/spray_patterns.raw.json
+
+# ---------- 仅本地使用的辅助脚本 ----------
+tools/backup.py
+tools/make_share_zip.py
+备份.cmd
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

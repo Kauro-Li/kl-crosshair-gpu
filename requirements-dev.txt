@@ -1,0 +1,6 @@
+﻿# 仅开发/构建时需要（运行程序本身不需要）
+#  - 重新烘焙字体图集 tools/bake_font_atlas.py
+#  - 重新生成图标 tools/make_icon.py
+#  - UI 页面的离屏渲染 tools/…（如需截图）
+numpy>=1.24
+Pillow>=10.0

@@ -2,6 +2,8 @@
 
 > 原 `KL外置准星_C#`（WPF）的 **Python + GPU 重写版**：准星完全由 NVIDIA GPU 渲染，
 > 设置文件与原版 **100% 通用**，支持 Windows / Linux，新增多准星、CS2 参数面板与压枪弹道。
+>
+> 本项目由作者提出设计需求与技术方案，在 AI 编程助手协助下完成实现。
 
 <p align="center">
   <img src="assets/app.png" width="96" alt="icon">

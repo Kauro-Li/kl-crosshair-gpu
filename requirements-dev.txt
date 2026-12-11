@@ -1,6 +1,9 @@
-﻿# 仅开发/构建时需要（运行程序本身不需要）
+# 仅开发/构建时需要（运行程序本身不需要）
 #  - 重新烘焙字体图集 tools/bake_font_atlas.py
 #  - 重新生成图标 tools/make_icon.py
 #  - UI 页面的离屏渲染 tools/…（如需截图）
 numpy>=1.24
 Pillow>=10.0
+# 必需：bake_font_atlas.py 用 scipy.ndimage.distance_transform_edt 生成 SDF。
+# 缺失时走纯 numpy 兜底（慢且曾产出错误距离场），质量由烘焙末尾的 QA 断言把关。
+scipy>=1.10

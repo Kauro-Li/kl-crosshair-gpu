@@ -66,6 +66,12 @@ try:  # scipy is optional: the pure numpy fallback below is exact but slower.
     from scipy.ndimage import distance_transform_edt as _scipy_edt
 except Exception:  # pragma: no cover - only used when scipy is missing
     _scipy_edt = None
+    print(
+        "NOTE: scipy not installed; falling back to the slower pure-numpy "
+        "distance transform.  Install it for a much faster bake: "
+        "pip install -r requirements-dev.txt",
+        flush=True,
+    )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,16 +86,21 @@ BOLD_SYMBOL_DILATE = 0.8  # synthetic bold for glyphs taken from a regular-only 
 
 # Candidate font files per weight (first existing file wins).
 FONT_CANDIDATES = {
+    # ``name#index`` selects a face inside a TrueType Collection.  Noto Sans CJK
+    # ships JP/KR/SC/TC/HK in one .ttc and face 0 is the *Japanese* one, which
+    # has no glyph for some simplified characters and draws others in JP style.
     "regular": [
         "msyh.ttc", "msyh.ttf",                         # Microsoft YaHei
-        "NotoSansCJK-Regular.ttc", "NotoSansSC-Regular.otf",
+        "NotoSansCJK-Regular.ttc#2",                    # Noto Sans CJK — SC face
+        "NotoSansSC-Regular.otf",
         "SourceHanSansSC-Regular.otf",
         "simhei.ttf", "simsun.ttc",
         "DejaVuSans.ttf",
     ],
     "bold": [
         "msyhbd.ttc", "msyhbd.ttf",                     # Microsoft YaHei Bold
-        "NotoSansCJK-Bold.ttc", "NotoSansSC-Bold.otf",
+        "NotoSansCJK-Bold.ttc#2",                       # Noto Sans CJK — SC face
+        "NotoSansSC-Bold.otf",
         "SourceHanSansSC-Bold.otf",
         "msyh.ttc", "simhei.ttf",
         "DejaVuSans-Bold.ttf",
@@ -118,22 +129,36 @@ def _log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def find_font_file(names: Sequence[str]) -> Optional[Path]:
-    """Return the first existing font file for the given file names."""
-    for name in names:
+def _split_face_index(entry: str) -> Tuple[str, int]:
+    """``"NotoSansCJK-Regular.ttc#2"`` -> ``("NotoSansCJK-Regular.ttc", 2)``.
+
+    A TrueType Collection bundles several faces (Noto Sans CJK ships
+    JP/KR/SC/TC/HK); face 0 is Japanese, so SC must be selected explicitly.
+    """
+    if "#" in entry:
+        base, _, idx = entry.rpartition("#")
+        if idx.isdigit():
+            return base, int(idx)
+    return entry, 0
+
+
+def find_font_file(names: Sequence[str]) -> Optional[Tuple[Path, int]]:
+    """Return the first existing font file and its face index."""
+    for entry in names:
+        name, face_index = _split_face_index(entry)
         direct = Path(name).expanduser()
         if direct.is_file():
-            return direct
+            return direct, face_index
         for directory in FONT_DIRS:
             if not directory.is_dir():
                 continue
             candidate = directory / name
             if candidate.is_file():
-                return candidate
+                return candidate, face_index
             try:  # Linux distributions nest fonts in theme directories
                 for hit in directory.rglob(name):
                     if hit.is_file():
-                        return hit
+                        return hit, face_index
             except OSError:
                 pass
     return None
@@ -159,22 +184,27 @@ def _parse_font_spec(spec: str) -> Dict[str, Tuple[Path, int]]:
 
 
 def _edt(mask: np.ndarray) -> np.ndarray:
-    """Euclidean distance (in pixels) from every pixel to the nearest True pixel.
+    """Euclidean distance (in pixels) to the nearest **False** pixel.
 
-    Uses scipy when available; otherwise an exact but slower numpy implementation.
+    This mirrors ``scipy.ndimage.distance_transform_edt``, which measures the
+    distance from each nonzero pixel to the nearest zero pixel — i.e. from ink
+    to the nearest background.  An earlier fallback measured distance to the
+    nearest *True* pixel instead, which is the complementary field: whenever
+    scipy was missing it silently produced a wrong SDF (interior saturated,
+    glyph outlines displaced) and the UI text came out blurry and misaligned.
     """
     if _scipy_edt is not None:
         return _scipy_edt(mask)
     mask = np.asarray(mask, dtype=bool)
     h, w = mask.shape
-    if not mask.any():
+    if mask.all():  # no background at all -> distance is 0 everywhere
         return np.zeros((h, w), dtype=np.float32)
     xs = np.arange(w, dtype=np.float32)
     rowsq = np.empty((h, w), dtype=np.float32)
     for y in range(h):
-        fg = np.flatnonzero(mask[y])
-        if fg.size:
-            dist = np.abs(xs[None, :] - fg[:, None])
+        bg = np.flatnonzero(~mask[y])
+        if bg.size:
+            dist = np.abs(xs[None, :] - bg[:, None])
             rowsq[y] = (dist.min(axis=0)) ** 2
         else:
             rowsq[y] = np.inf
@@ -821,7 +851,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 if found is None:
                     _log("ERROR: no %s font found" % weight)
                     return 1
-                font_paths[weight] = (found, 0)
+                font_paths[weight] = found
     else:
         font_paths = {}
         for weight in ("regular", "bold"):
@@ -829,7 +859,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if found is None:
                 _log("ERROR: no %s font found; pass --fonts" % weight)
                 return 1
-            font_paths[weight] = (found, 0)
+            font_paths[weight] = found
 
     for weight, (path, index) in font_paths.items():
         if not path.is_file():
@@ -841,7 +871,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.symbol_font:
         symbol_path = Path(args.symbol_font).expanduser()
     else:
-        symbol_path = find_font_file(SYMBOL_FALLBACK_CANDIDATES)
+        symbol_hit = find_font_file(SYMBOL_FALLBACK_CANDIDATES)
+        symbol_path = symbol_hit[0] if symbol_hit else None
     if symbol_path is not None and not symbol_path.is_file():
         _log("WARNING: symbol fallback font not found: %s" % symbol_path)
         symbol_path = None
@@ -1113,6 +1144,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _log("SDF fidelity : shader reconstruction vs 1x coverage at bake scale: "
              "MAE %.4f, IoU@0.5 %.4f (worst glyph MAE %.4f)"
              % (float(np.mean(errors)), float(np.mean(ious)), float(np.max(errors))))
+        # Hard guard.  A healthy bake scores ~0.014 MAE / ~0.96 IoU; a broken
+        # distance transform scores ~0.91 MAE / ~0.02 IoU and the atlas renders
+        # as blurry, displaced text.  Fail the build instead of shipping it:
+        # a silently wrong atlas is far more expensive than a loud error.
+        mean_mae = float(np.mean(errors))
+        mean_iou = float(np.mean(ious))
+        if mean_mae > 0.05 or mean_iou < 0.90:
+            raise RuntimeError(
+                "SDF fidelity too low (MAE %.4f, IoU@0.5 %.4f); expected MAE<0.05 "
+                "and IoU>0.90.  This normally means the Euclidean distance "
+                "transform returned a wrong field — verify scipy is installed "
+                "(pip install -r requirements-dev.txt)."
+                % (mean_mae, mean_iou))
 
     # --- preview -----------------------------------------------------------
     if not args.no_preview:
